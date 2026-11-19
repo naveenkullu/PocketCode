@@ -1,4 +1,6 @@
 import Fastify, { type FastifyError } from "fastify";
+import cors from "@fastify/cors";
+import type { FastifyCorsOptions } from "@fastify/cors";
 import { pathToFileURL } from "node:url";
 import { openDatabase } from "../storage/database.js";
 import { registerGitHubUserAuthorizationRoutes } from "../auth/github-user-authorization.js";
@@ -174,6 +176,31 @@ export function createServer(options: ServerOptions = {}) {
       redact: ["req.headers.authorization", "req.headers.cookie", "req.url"],
     },
   });
+
+  // Strict CORS: allow only the configured frontend origin with credentials.
+  const corsOrigin = new URL(config.frontendUrl ?? config.publicBaseUrl).origin;
+  const corsOptions: FastifyCorsOptions = {
+    origin: (origin: string | undefined, callback: (err: Error | null, origin: string | boolean) => void) => {
+      // Allow same-origin requests (no Origin header) and requests from the configured frontend.
+      if (!origin || origin === corsOrigin) {
+        callback(null, true);
+      } else {
+        const err = new Error("Not allowed by CORS") as Error & { statusCode: number };
+        err.statusCode = 403;
+        callback(err, false);
+      }
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "x-csrf-token",
+      "Accept",
+    ],
+    maxAge: 86400,
+  };
+  app.register(cors, corsOptions);
 
   app.get("/health", async () => ({
     status: "ok" as const,

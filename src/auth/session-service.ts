@@ -86,7 +86,7 @@ export function deleteExpiredSessions(
 
 export function serializeSessionCookie(
   token: string,
-  options: { maxAgeSeconds?: number; secure?: boolean } = {},
+  options: { maxAgeSeconds?: number; secure?: boolean; isProduction?: boolean } = {},
 ): string {
   if (!/^[A-Za-z0-9_-]+$/.test(token)) {
     throw new Error("Session token contains invalid cookie characters.");
@@ -97,12 +97,16 @@ export function serializeSessionCookie(
     throw new Error("Cookie lifetime must be a positive safe integer.");
   }
 
-  const secure = options.secure ?? process.env.NODE_ENV === "production";
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
+  const secure = options.secure ?? isProduction;
+  // Cross-origin (production): SameSite=None requires Secure.
+  // Same-origin (development): SameSite=Lax is safe and works without HTTPS.
+  const sameSite = isProduction ? "None" : "Lax";
   return [
     `${SESSION_COOKIE_NAME}=${token}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    `SameSite=${sameSite}`,
     `Max-Age=${maxAgeSeconds}`,
     ...(secure ? ["Secure"] : []),
   ].join("; ");
@@ -110,7 +114,7 @@ export function serializeSessionCookie(
 
 export function serializeOAuthBindingCookie(
   token: string,
-  options: { maxAgeSeconds?: number; secure?: boolean } = {},
+  options: { maxAgeSeconds?: number; secure?: boolean; isProduction?: boolean } = {},
 ): string {
   if (!/^[A-Za-z0-9_-]{43,128}$/.test(token)) {
     throw new Error("OAuth binding token contains invalid cookie characters.");
@@ -119,24 +123,28 @@ export function serializeOAuthBindingCookie(
   if (!Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds <= 0) {
     throw new Error("Cookie lifetime must be a positive safe integer.");
   }
-  const secure = options.secure ?? process.env.NODE_ENV === "production";
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
+  const secure = options.secure ?? isProduction;
+  const sameSite = isProduction ? "None" : "Lax";
   return [
     `${OAUTH_BINDING_COOKIE_NAME}=${token}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    `SameSite=${sameSite}`,
     `Max-Age=${maxAgeSeconds}`,
     ...(secure ? ["Secure"] : []),
   ].join("; ");
 }
 
-export function clearOAuthBindingCookie(options: { secure?: boolean } = {}): string {
-  const secure = options.secure ?? process.env.NODE_ENV === "production";
+export function clearOAuthBindingCookie(options: { secure?: boolean; isProduction?: boolean } = {}): string {
+  const isProduction = options.isProduction ?? process.env.NODE_ENV === "production";
+  const secure = options.secure ?? isProduction;
+  const sameSite = isProduction ? "None" : "Lax";
   return [
     `${OAUTH_BINDING_COOKIE_NAME}=`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    `SameSite=${sameSite}`,
     "Max-Age=0",
     ...(secure ? ["Secure"] : []),
   ].join("; ");
