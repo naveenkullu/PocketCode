@@ -3,9 +3,17 @@ import type Database from "better-sqlite3";
 import type { ContentBlock, Message, ToolDefinition } from "@cline/llms";
 import { resolveUserAiConfiguration } from "../auth/ai-provider-configuration.js";
 import type { WorkspaceService } from "../workspaces/workspace-service.js";
-import { MAX_FILE_BYTES, validateWorkspacePath, WorkspaceError } from "../workspaces/workspace-service.js";
+import {
+  MAX_FILE_BYTES,
+  validateWorkspacePath,
+  WorkspaceError,
+} from "../workspaces/workspace-service.js";
 import { createRuntimeProvider, type RuntimeProvider } from "./provider-adapter.js";
-import { containsDetectedSecret, redactProviderMessages, scanAndRedactSecrets } from "./secret-scanner.js";
+import {
+  containsDetectedSecret,
+  redactProviderMessages,
+  scanAndRedactSecrets,
+} from "./secret-scanner.js";
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_TASK_BYTES = 8_000;
@@ -19,10 +27,8 @@ const MAX_GENERATED_TEXT_BYTES = 24_000;
 const MAX_TOOL_OUTPUT_BYTES = 32_000;
 const MAX_TOOL_ARGUMENT_BYTES = MAX_FILE_BYTES + 16_384;
 const MAX_TOOL_ARGUMENT_TOTAL_BYTES = 1024 * 1024;
-const MAX_LISTED_FILES = 50;
-const MAX_SEARCH_MATCHES = 20;
-const MAX_SEARCH_LINE_BYTES = 200;
-const MAX_READ_FILE_BYTES = 8_000;
+const MAX_LISTED_FILES = 200;
+const MAX_SEARCH_MATCHES = 60;
 const MAX_PENDING_PROPOSALS = 24;
 const MAX_PENDING_PROPOSAL_BYTES = 2 * 1024 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 240_000;

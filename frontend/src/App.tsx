@@ -62,7 +62,7 @@ class ApiError extends Error {
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
-    credentials: "same-origin",
+    credentials: "include",
     headers: { Accept: "application/json", ...init?.headers },
   });
   if (!response.ok) {

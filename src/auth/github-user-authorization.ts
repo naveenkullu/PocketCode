@@ -42,13 +42,17 @@ function parseCookies(header: string | undefined): Map<string, string> {
   return cookies;
 }
 
-function clearCookie(name: string, secure: boolean): string {
-  return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
+function clearCookie(name: string, secure: boolean, isProduction: boolean): string {
+  const sameSite = isProduction ? "None" : "Lax";
+  return `${name}=; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 
-function safeFailure(reply: import("fastify").FastifyReply, secure: boolean, frontendUrl: string) {
+function safeFailure(reply: import("fastify").FastifyReply, secure: boolean, isProduction: boolean, frontendUrl: string) {
   return reply
-    .header("Set-Cookie", [clearCookie(BINDING_COOKIE_NAME, secure), clearCookie(STATE_COOKIE_NAME, secure)])
+    .header("Set-Cookie", [
+      clearCookie(BINDING_COOKIE_NAME, secure, isProduction),
+      clearCookie(STATE_COOKIE_NAME, secure, isProduction),
+    ])
     .redirect(new URL("/?auth=failed", frontendUrl).toString(), 303);
 }
 
@@ -99,8 +103,8 @@ export function registerGitHubUserAuthorizationRoutes(
     authorize.searchParams.set("allow_signup", "true");
     reply.header("Cache-Control", "no-store");
     reply.header("Set-Cookie", [
-      serializeOAuthBindingCookie(binding, { secure: isProduction }),
-      `${STATE_COOKIE_NAME}=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${isProduction ? "; Secure" : ""}`,
+      serializeOAuthBindingCookie(binding, { secure: isProduction, isProduction }),
+      `${STATE_COOKIE_NAME}=${state}; Path=/; HttpOnly; SameSite=${isProduction ? "None" : "Lax"}; Max-Age=600${isProduction ? "; Secure" : ""}`,
     ]);
     return reply.redirect(authorize.toString(), 302);
   });
@@ -110,7 +114,7 @@ export function registerGitHubUserAuthorizationRoutes(
     try {
       configured = dependencies.validateConfiguration();
     } catch {
-      return safeFailure(reply, isProduction, dependencies.frontendUrl);
+      return safeFailure(reply, isProduction, isProduction, dependencies.frontendUrl);
     }
     const query = request.query as { code?: unknown; state?: unknown; error?: unknown };
     const cookies = parseCookies(request.headers.cookie);
@@ -124,9 +128,9 @@ export function registerGitHubUserAuthorizationRoutes(
     );
     reply.header("Cache-Control", "no-store");
     reply.header("Referrer-Policy", "no-referrer");
-    if (!transaction || !cookieState || receivedState !== cookieState) return safeFailure(reply, isProduction, dependencies.frontendUrl);
+    if (!transaction || !cookieState || receivedState !== cookieState) return safeFailure(reply, isProduction, isProduction, dependencies.frontendUrl);
     if (query.error !== undefined || typeof query.code !== "string" || !query.code) {
-      return safeFailure(reply, isProduction, dependencies.frontendUrl);
+      return safeFailure(reply, isProduction, isProduction, dependencies.frontendUrl);
     }
 
     try {
@@ -142,7 +146,7 @@ export function registerGitHubUserAuthorizationRoutes(
         }).toString(),
       });
       if (typeof tokenResponse.access_token !== "string" || !tokenResponse.access_token) {
-        return safeFailure(reply, isProduction, dependencies.frontendUrl);
+        return safeFailure(reply, isProduction, isProduction, dependencies.frontendUrl);
       }
       const accessToken = tokenResponse.access_token;
       const identity = await fetchJson(fetchImpl, GITHUB_USER_URL, {
@@ -156,7 +160,7 @@ export function registerGitHubUserAuthorizationRoutes(
         (typeof identity.id !== "number" && typeof identity.id !== "string") ||
         !String(identity.id).match(/^\d+$/) ||
         typeof identity.login !== "string" || !identity.login.trim()
-      ) return safeFailure(reply, isProduction, dependencies.frontendUrl);
+      ) return safeFailure(reply, isProduction, isProduction, dependencies.frontendUrl);
 
       const githubUserId = String(identity.id);
       const username = identity.login;
@@ -202,14 +206,14 @@ export function registerGitHubUserAuthorizationRoutes(
       });
       const { session } = persist();
       reply.header("Set-Cookie", [
-        serializeSessionCookie(session.token, { secure: isProduction }),
-        clearCookie(BINDING_COOKIE_NAME, isProduction),
-        clearCookie(STATE_COOKIE_NAME, isProduction),
+        serializeSessionCookie(session.token, { secure: isProduction, isProduction }),
+        clearCookie(BINDING_COOKIE_NAME, isProduction, isProduction),
+        clearCookie(STATE_COOKIE_NAME, isProduction, isProduction),
       ]);
       return reply.redirect(new URL("/?auth=connected", dependencies.frontendUrl).toString(), 303);
     } catch {
       request.log.warn("GitHub authorization callback failed");
-      return safeFailure(reply, isProduction, dependencies.frontendUrl);
+      return safeFailure(reply, isProduction, isProduction, dependencies.frontendUrl);
     }
   });
 
@@ -245,7 +249,7 @@ export function registerGitHubUserAuthorizationRoutes(
       !timingSafeEqual(Buffer.from(csrf), Buffer.from(expectedCsrf))
     ) return reply.status(403).send({ error: "forbidden" });
     revokeSession(database, token);
-    reply.header("Set-Cookie", clearCookie(SESSION_COOKIE_NAME, isProduction));
+    reply.header("Set-Cookie", clearCookie(SESSION_COOKIE_NAME, isProduction, isProduction));
     return reply.status(204).send();
   });
 
