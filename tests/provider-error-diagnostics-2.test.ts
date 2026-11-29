@@ -1,6 +1,6 @@
-import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { extractProviderErrorDetails, isNetworkError, providerError, ProviderErrorDiagnostics, AgentError } from "../src/agents/agent-runtime.js";
+import { describe, it } from "node:test";
+import { extractProviderErrorDetails, isNetworkError } from "../src/agents/agent-runtime.js";
 
 describe("Provider Error Diagnostics - extractProviderErrorDetails (more)", () => {
   it("extracts retry-after from error.retryAfter", () => {
@@ -49,57 +49,46 @@ describe("Provider Error Diagnostics - extractProviderErrorDetails (more)", () =
 
 describe("isNetworkError", () => {
   it("detects ECONNREFUSED", () => {
-    const error = { code: "ECONNREFUSED" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "ECONNREFUSED" }), true);
   });
 
   it("detects ENOTFOUND", () => {
-    const error = { code: "ENOTFOUND" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "ENOTFOUND" }), true);
   });
 
   it("detects ETIMEDOUT", () => {
-    const error = { code: "ETIMEDOUT" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "ETIMEDOUT" }), true);
   });
 
   it("detects ESOCKETTIMEDOUT", () => {
-    const error = { code: "ESOCKETTIMEDOUT" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "ESOCKETTIMEDOUT" }), true);
   });
 
   it("detects ENETUNREACH", () => {
-    const error = { code: "ENETUNREACH" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "ENETUNREACH" }), true);
   });
 
   it("detects EAI_AGAIN", () => {
-    const error = { code: "EAI_AGAIN" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "EAI_AGAIN" }), true);
   });
 
   it("detects UND_ERR_CONNECT_TIMEOUT", () => {
-    const error = { code: "UND_ERR_CONNECT_TIMEOUT" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ code: "UND_ERR_CONNECT_TIMEOUT" }), true);
   });
 
   it("detects FetchError with network message", () => {
-    const error = { name: "FetchError", message: "fetch failed: network error" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ name: "FetchError", message: "fetch failed: network error" }), true);
   });
 
   it("detects NetworkError", () => {
-    const error = { name: "NetworkError", message: "connection refused" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ name: "NetworkError", message: "connection refused" }), true);
   });
 
   it("detects TypeError with fetch failed", () => {
-    const error = { name: "TypeError", message: "fetch failed" };
-    assert.equal(isNetworkError(error), true);
+    assert.equal(isNetworkError({ name: "TypeError", message: "fetch failed" }), true);
   });
 
   it("returns false for non-network errors", () => {
-    const error = { code: "OTHER_ERROR" };
-    assert.equal(isNetworkError(error), false);
+    assert.equal(isNetworkError({ code: "OTHER_ERROR" }), false);
   });
 });

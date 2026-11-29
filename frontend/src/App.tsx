@@ -31,6 +31,7 @@ type Proposal = {
   operation: string;
   status: string;
   diff: string;
+  publishedCommitSha?: string | null;
 };
 type RepositoryBranchConnection = {
   id: string;
@@ -46,7 +47,14 @@ type RepositoryBranchConnection = {
 type AgentEvent = { id: string; type: string; data?: { phase?: string; name?: string; success?: boolean; error?: string } };
 
 class ApiError extends Error {
-  constructor(readonly status: number, readonly code = "", readonly diagnostics?: { retryAfterSeconds?: number }) {
+  constructor(readonly status: number, readonly code = "", readonly diagnostics?: {
+    retryAfterSeconds?: number;
+    httpStatus?: number;
+    providerErrorCode?: string;
+    providerErrorType?: string;
+    sanitizedMessage?: string;
+    requestId?: string;
+  }) {
     super(code);
   }
 }
@@ -59,14 +67,21 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!response.ok) {
     let code = "";
-    let diagnostics: { retryAfterSeconds?: number } | undefined;
+    let diagnostics: ApiError["diagnostics"];
     try {
       const body: unknown = await response.json();
       if (typeof body === "object" && body !== null) {
         if ("error" in body && typeof body.error === "string") code = body.error;
-        if ("diagnostics" in body && typeof body.diagnostics === "object" && body.diagnostics !== null &&
-            "retryAfterSeconds" in body.diagnostics && typeof body.diagnostics.retryAfterSeconds === "number") {
-          diagnostics = { retryAfterSeconds: body.diagnostics.retryAfterSeconds };
+        if ("diagnostics" in body && typeof body.diagnostics === "object" && body.diagnostics !== null) {
+          const source = body.diagnostics as Record<string, unknown>;
+          diagnostics = {
+            ...(typeof source.retryAfterSeconds === "number" ? { retryAfterSeconds: source.retryAfterSeconds } : {}),
+            ...(typeof source.httpStatus === "number" ? { httpStatus: source.httpStatus } : {}),
+            ...(typeof source.providerErrorCode === "string" ? { providerErrorCode: source.providerErrorCode.slice(0, 100) } : {}),
+            ...(typeof source.providerErrorType === "string" ? { providerErrorType: source.providerErrorType.slice(0, 100) } : {}),
+            ...(typeof source.sanitizedMessage === "string" ? { sanitizedMessage: source.sanitizedMessage.slice(0, 300) } : {}),
+            ...(typeof source.requestId === "string" ? { requestId: source.requestId.slice(0, 100) } : {}),
+          };
         }
       }
     } catch { /* The status remains sufficient to classify this API failure. */ }
@@ -90,6 +105,15 @@ function apiMessage(error: unknown, area: "repositories" | "files" | "agent" | "
     if (error.code === "github_invalid_response") return "GitHub returned an unexpected response. Retry, and contact the administrator if this continues.";
     return "Repositories could not be loaded. Check that the GitHub App has access, then retry.";
   }
+  if (error.code === "github_publish_conflict") return "The PocketCode branch changed since this workspace was created. Start a fresh workspace before publishing.";
+  if (error.code === "github_publish_recovery_required") return "GitHub may have accepted this publish, but PocketCode could not confirm it. Refresh the branch before retrying.";
+  if (error.code === "github_pull_request_permission_required") return "Enable Pull requests: write for the PocketCode GitHub App, then update the installation.";
+  if (error.code === "github_permission_denied") return "The PocketCode GitHub App needs Contents: write permission on this repository.";
+  if (error.code === "github_publish_in_progress") return "This publish is already being processed. Wait a moment and refresh the workspace.";
+  if (error.code === "pull_request_closed") return "A pull request for this PocketCode branch was already closed. Reopen it on GitHub to continue.";
+  if (error.code === "unsupported_git_file_mode") return "This change affects a symbolic link or submodule, which PocketCode cannot publish as a regular file.";
+  if (error.code === "no_approved_changes" || error.code === "no_publishable_changes") return "Approve at least one file change before publishing.";
+  if (error.code === "repository_tree_unavailable") return "GitHub could not provide the complete branch tree safely. No changes were published.";
   if (error.status === 403) return "PocketCode could not validate this request. Reload the page and try again.";
   if (area === "files") {
     if (error.status === 404) return "This folder or file is no longer available in the selected snapshot.";
@@ -97,6 +121,7 @@ function apiMessage(error: unknown, area: "repositories" | "files" | "agent" | "
     return "The repository contents could not be loaded. Retry the request.";
   }
   if (error.code === "provider_not_configured" || error.code === "credential_missing") return "Configure a provider and API key in Settings before starting an agent.";
+  if (error.code === "provider_credential_unavailable") return "The saved provider API key can’t be decrypted. Enter it again in Settings, then retry.";
   if (error.code === "provider_configuration_changed") return "Your provider settings changed. Start a new workspace session.";
   if (error.code === "provider_rate_limited") {
     const retryAfter = error.diagnostics?.retryAfterSeconds;
@@ -106,8 +131,17 @@ function apiMessage(error: unknown, area: "repositories" | "files" | "agent" | "
   if (error.code === "provider_auth_error") return "The AI provider rejected the API credentials. Check your provider settings in Settings.";
   if (error.code === "provider_payload_too_large") return "The request to the AI provider was too large. Try a smaller repository or shorter prompt.";
   if (error.code === "provider_unavailable") return "The AI provider is temporarily unavailable. Please try again in a moment.";
-  if (error.code === "provider_timeout") return "The AI provider request timed out. Please try again.";
+  if (error.code === "provider_timeout") return "The AI provider did not respond within 4 minutes. Check the API key and model in Settings, then retry. If it happens again, try a different model.";
   if (error.code === "provider_connection_error") return "Could not connect to the AI provider. Check your network connection.";
+  if (error.code === "provider_error") {
+    const detail = error.diagnostics?.sanitizedMessage?.trim();
+    const status = error.diagnostics?.httpStatus;
+    const code = error.diagnostics?.providerErrorCode;
+    const context = [status ? `HTTP ${status}` : "", code ? `code ${code}` : ""].filter(Boolean).join(", ");
+    if (detail) return `The AI provider returned an error${context ? ` (${context})` : ""}: ${detail}`;
+    if (context) return `The AI provider returned an unclassified error (${context}).`;
+    return "The AI provider returned an unclassified error. Check Settings and retry.";
+  }
   if (error.code === "cancelled") return "The agent run was cancelled.";
   if (error.status === 429) return "A PocketCode usage limit was reached. Please wait before trying again.";
   if (area === "workspace") return "PocketCode could not prepare an isolated repository workspace.";
@@ -286,6 +320,10 @@ function WorkspaceApp(props: {
   const [toolCalls, setToolCalls] = useState<AgentToolCall[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [decidingProposal, setDecidingProposal] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [creatingPullRequest, setCreatingPullRequest] = useState(false);
+  const [pullRequestUrl, setPullRequestUrl] = useState("");
+  const [publishNotice, setPublishNotice] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
@@ -606,6 +644,38 @@ function WorkspaceApp(props: {
     } finally { setDecidingProposal(""); }
   };
 
+  const publishApprovedChanges = async () => {
+    if(!workspaceId)return;
+    setPublishing(true);setAgentError("");setPublishNotice("");
+    try{
+      const result=await requestJson<{commitSha:string;proposalCount:number}>(`/api/workspaces/${encodeURIComponent(workspaceId)}/publish`,{
+        method:"POST",headers:{"Content-Type":"application/json","x-csrf-token":authUser.csrfToken},
+        body:JSON.stringify({idempotencyKey:crypto.randomUUID()}),
+      });
+      setProposals((items)=>items.map((item)=>item.status==="approved"&&!item.publishedCommitSha?{...item,publishedCommitSha:result.commitSha}:item));
+      setBranchConnection((item)=>item?{...item,headCommitSha:result.commitSha}:item);
+      setPublishNotice(`Published ${result.proposalCount} approved change${result.proposalCount===1?"":"s"} to ${branchConnection?.featureBranch??"the PocketCode branch"}.`);
+      if(selectedRepository)await loadTree(selectedRepository,"",branchConnection?.featureBranch??"");
+    }catch(error){
+      if(error instanceof ApiError&&error.status===401)onSessionExpired();
+      else setAgentError(apiMessage(error,"agent"));
+    }finally{setPublishing(false);}
+  };
+
+  const createPullRequest = async () => {
+    if(!selectedRepository)return;
+    setCreatingPullRequest(true);setAgentError("");setPublishNotice("");setPullRequestUrl("");
+    try{
+      const result=await requestJson<{pullRequest:{number:number;url:string;state:string}}>(`/api/repository-connections/${encodeURIComponent(selectedRepository.id)}/pull-request`,{
+        method:"POST",headers:{"x-csrf-token":authUser.csrfToken},
+      });
+      setPullRequestUrl(result.pullRequest.url);
+    }catch(error){
+      if(error instanceof ApiError&&error.status===401)onSessionExpired();
+      else setAgentError(apiMessage(error,"agent"));
+    }finally{setCreatingPullRequest(false);}
+  };
+
   const filteredEntries = useMemo(() => treeEntries.filter((entry) => entry.name.toLowerCase().includes(fileSearch.toLowerCase())), [treeEntries, fileSearch]);
   const goUp = () => {
     if (!selectedRepository || !treePath) return;
@@ -728,18 +798,31 @@ function WorkspaceApp(props: {
                 <div ref={endRef} />
               </div>}
               {agentError && <div className="agent-error" role="alert"><CircleAlert size={16} /><span>{agentError}</span></div>}
+              {publishNotice && <div className="publish-notice" role="status"><Check size={15}/><span>{publishNotice}</span></div>}
               {toolCalls.length > 0 && <div className="tool-summary" aria-label="Agent tool activity"><div className="tool-summary-title"><Check size={14} /> Repository activity</div>{toolCalls.map((tool, index) => <div key={`${tool.name}-${index}`} className="tool-summary-row"><Code2 size={13} /><span>{tool.name}</span>{tool.path && <code>{tool.path}</code>}<span className={tool.success ? "tool-ok" : "tool-failed"}>{tool.success ? "Done" : "Unavailable"}</span></div>)}</div>}
               {proposals.length > 0 && <section className="proposal-list" aria-label="Change proposals"><div className="proposal-heading"><h2>Proposed changes</h2><span>{proposals.filter((item) => item.status === "pending").length} awaiting review</span></div>
                 {proposals.map((proposal) => <article className="proposal-card" key={proposal.id}>
-                  <div className="proposal-topline"><FileCode2 size={15} /><strong>{proposal.path}</strong><span className={`proposal-status status-${proposal.status}`}>{proposal.status}</span></div>
-                  <p>{proposal.operation.replace("_", " ")} · Applies only to this isolated workspace after approval.</p>
+                  <div className="proposal-topline"><FileCode2 size={15} /><strong>{proposal.path}</strong><span className={`proposal-status status-${proposal.status}`}>{proposal.publishedCommitSha ? "published" : proposal.status}</span></div>
+                  <p>{proposal.operation.replace("_", " ")} · Approval applies it to this workspace. Publish approved changes to send them to GitHub.</p>
                   {proposal.diff && <pre>{proposal.diff}</pre>}
                   {proposal.status === "pending" && <div className="proposal-actions">
                     <button className="proposal-reject" onClick={() => void decideProposal(proposal, "reject")} disabled={Boolean(decidingProposal)}>{decidingProposal === proposal.id ? <LoaderCircle size={14} className="spin" /> : <X size={14} />} Reject</button>
                     <button className="proposal-approve" onClick={() => void decideProposal(proposal, "approve")} disabled={Boolean(decidingProposal)}>{decidingProposal === proposal.id ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />} Approve</button>
                   </div>}
                 </article>)}
+                {proposals.some((item)=>item.status==="approved"&&!item.publishedCommitSha) && <div className="publish-actions">
+                  <p>Approved changes are still local to this workspace.</p>
+                  <button className="proposal-approve" onClick={()=>void publishApprovedChanges()} disabled={publishing||Boolean(decidingProposal)}>
+                    {publishing?<LoaderCircle size={14} className="spin"/>:<Github size={14}/>} Publish approved changes to GitHub
+                  </button>
+                </div>}
               </section>}
+              {selectedRepository&&branchConnection?.status==="active"&&branchConnection.headCommitSha&&branchConnection.headCommitSha!==branchConnection.baseCommitSha&&<div className="publish-actions pull-request-actions">
+                <button className="proposal-approve" onClick={()=>void createPullRequest()} disabled={creatingPullRequest}>
+                  {creatingPullRequest?<LoaderCircle size={14} className="spin"/>:<Github size={14}/>} Create or open pull request
+                </button>
+                {pullRequestUrl&&<a href={pullRequestUrl} target="_blank" rel="noreferrer">View pull request on GitHub</a>}
+              </div>}
             </div>
             <div className="composer-wrap">
               {providerReady === false && <div className="provider-warning" role="status"><ShieldCheck size={15} /><span>{providerSummary === "Provider configuration unavailable" ? "Provider settings could not be verified." : "Configure an AI provider and credential before chatting."}</span><button onClick={() => setActiveSection("Settings")}>Open settings</button></div>}

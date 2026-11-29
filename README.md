@@ -43,7 +43,7 @@ The current UI and backend contain parts of the following workflow. Availability
 5. The user can start an isolated workspace snapshot and submit a natural-language request.
 6. The intended agent inspects files and uses permitted tools; **this step is in recovery and is not production-ready**.
 7. Workspace changes are represented as proposals. The UI provides approval and rejection actions.
-8. Approved proposals are applied to the isolated workspace. A GitHub commit, push, or pull-request workflow is not currently implemented.
+8. Approval applies proposals to the isolated workspace. The user can then explicitly publish approved changes to the PocketCode feature branch and explicitly create or reopen the branch's existing pull request. PocketCode never pushes to the default branch or merges a pull request.
 
 ## Features and status
 
@@ -64,7 +64,8 @@ Statuses describe code present in this repository, not a production-readiness gu
 | Approval / rejection | Authenticated routes allow a workspace owner to decide a proposal. | Implemented |
 | Session and conversation persistence | Database tables and routes exist for agent sessions and messages. | Present; runtime recovery prevents a production-ready claim |
 | Provider response streaming | Provider adapter consumes streamed provider responses. | Partial; browser UI does not provide verified token-by-token streaming |
-| GitHub commit / push / pull request | Applies approved workspace changes back to GitHub. | Not implemented |
+| GitHub publication | Commits only approved workspace deltas to the saved PocketCode feature branch with idempotency and stale-head checks. | Implemented; requires Contents: write |
+| Pull requests | Creates or reuses one pull request for the saved feature branch. | Implemented; requires Pull requests: write |
 | Secret detection and redaction | Scans workspace content and redacts detected secrets in relevant flows. | Implemented; see [Security](docs/SECURITY.md) for scope |
 | Authentication and authorization | Session ownership checks, OAuth/PKCE, CSRF validation, and workspace scoping are present. | Implemented; deployment configuration still matters |
 
@@ -236,6 +237,8 @@ Copy [`.env.example`](.env.example) to `.env` for local server configuration. Th
 
 GitHub variables are optional for starting a local server, but required for the associated GitHub features. Detailed setup notes are in [Development](docs/DEVELOPMENT.md).
 
+For publishing, configure the PocketCode GitHub App with **Contents: read and write**. To create pull requests, also grant **Pull requests: read and write**, then update the existing installation in GitHub. Approval remains local until the user selects **Publish approved changes to GitHub**; creating a pull request is a separate explicit action. PocketCode does not push to the default branch or merge pull requests.
+
 ## Screenshots and demo
 
 No verified screenshots or public demo are included yet.
@@ -264,7 +267,7 @@ No verified screenshots or public demo are included yet.
 
 ## Current development status
 
-PocketCode is early-stage software. **The active agent runtime is undergoing recovery and has not been verified as production-ready.** Do not rely on it for unattended or production code changes. GitHub workspace proposals currently do not constitute a verified commit, push, or pull-request workflow.
+PocketCode is early-stage software. **The active agent runtime and GitHub publication workflow have not been verified as production-ready.** Review each proposal and pull request before merging; PocketCode never merges automatically.
 
 ## Contributing
 

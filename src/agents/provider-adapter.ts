@@ -73,7 +73,7 @@ function createProvider(
     modelId,
     apiKey,
     maxOutputTokens: 2048,
-    timeoutMs: 30_000,
+    timeoutMs: 240_000,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   });
   return {

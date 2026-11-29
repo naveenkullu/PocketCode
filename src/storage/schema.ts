@@ -8,6 +8,7 @@ import { up as addWorkspaces } from "./migrations/006_workspaces.js";
 import { up as addAgentSessions } from "./migrations/007_agent_sessions.js";
 import { up as clearLegacyAgentHistory } from "./migrations/008_clear_legacy_agent_history.js";
 import { up as addRepositoryBranches } from "./migrations/009_repository_branches.js";
+import { up as addGitHubPublication } from "./migrations/010_github_publication.js";
 
 interface Migration {
   version: number;
@@ -24,6 +25,7 @@ const migrations: Migration[] = [
   { version: 7, up: addAgentSessions },
   { version: 8, up: clearLegacyAgentHistory },
   { version: 9, up: addRepositoryBranches },
+  { version: 10, up: addGitHubPublication },
 ];
 
 export function initializeSchema(database: Database.Database): void {

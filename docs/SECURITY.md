@@ -10,7 +10,7 @@ PocketCode is early-stage software. The controls below are based on the current 
 - **Provider configuration:** Provider selection and credentials are associated with the authenticated user. Agent sessions are invalidated when provider credentials are changed or removed.
 - **Workspace ownership and paths:** Workspace services scope operations by user, validate relative paths, reject traversal and symlinks, and reject secret-looking filenames. Workspace file count, per-file size, and aggregate size are bounded in code.
 - **Secret detection:** The secret scanner recognizes classes such as private keys, bearer tokens, JWTs, GitHub tokens, cloud-provider credentials, and credential assignments. It can redact detected values and configured literal credentials in provider-facing data.
-- **Proposal control:** Proposed workspace changes have explicit approve/reject routes scoped to the workspace owner. Approval changes the isolated workspace; it does not push code to GitHub.
+- **Proposal control:** Proposed workspace changes have explicit approve/reject routes scoped to the workspace owner. Approval changes the isolated workspace. A separate explicit publish action commits only approved deltas to the user's saved PocketCode feature branch; a separate action creates or reuses its pull request. Neither action writes to the default branch or merges a pull request.
 - **GitHub operations:** Repository access is performed through configured GitHub OAuth/App services. Persistent branch creation requires explicit confirmation and GitHub write permission.
 
 ## Limitations and operator responsibilities

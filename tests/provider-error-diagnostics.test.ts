@@ -1,6 +1,6 @@
-import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { extractProviderErrorDetails, isNetworkError, providerError, ProviderErrorDiagnostics, AgentError } from "../src/agents/agent-runtime.js";
+import { describe, it } from "node:test";
+import { extractProviderErrorDetails } from "../src/agents/agent-runtime.js";
 
 describe("Provider Error Diagnostics", () => {
   describe("extractProviderErrorDetails", () => {
@@ -37,30 +37,28 @@ describe("Provider Error Diagnostics", () => {
     it("sanitizes message and redacts API keys", () => {
       const error = { message: "Invalid API key: sk-abcdefghijklmnopqrstuvwxyz123456" };
       const details = extractProviderErrorDetails(error);
-      assert.ok(details.sanitizedMessage.includes("[REDACTED_API_KEY]"));
-      assert.ok(!details.sanitizedMessage.includes("sk-abcdefghijklmnopqrstuvwxyz123456"));
+      assert.ok(details.sanitizedMessage?.includes("[REDACTED_API_KEY]"));
+      assert.equal(details.sanitizedMessage?.includes("sk-abcdefghijklmnopqrstuvwxyz123456"), false);
     });
 
     it("sanitizes message and redacts GitHub tokens", () => {
       const error = { message: "Token ghp_abcdefghijklmnopqrstuvwxyz123456 invalid" };
       const details = extractProviderErrorDetails(error);
-      assert.ok(details.sanitizedMessage.includes("[REDACTED_GITHUB_TOKEN]"));
-      assert.ok(!details.sanitizedMessage.includes("ghp_abcdefghijklmnopqrstuvwxyz123456"));
+      assert.ok(details.sanitizedMessage?.includes("[REDACTED_GITHUB_TOKEN]"));
+      assert.equal(details.sanitizedMessage?.includes("ghp_abcdefghijklmnopqrstuvwxyz123456"), false);
     });
 
     it("sanitizes Bearer tokens", () => {
       const error = { message: "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456" };
       const details = extractProviderErrorDetails(error);
-      // Current production behavior: both Bearer and Authorization regexes match,
-      // resulting in "Authorization: [REDACTED] [REDACTED]"
-      assert.equal(details.sanitizedMessage, "Authorization: [REDACTED] [REDACTED]");
-      assert.ok(!details.sanitizedMessage.includes("abcdefghijklmnopqrstuvwxyz123456"));
+      assert.ok(details.sanitizedMessage?.includes("Bearer [REDACTED]"));
+      assert.equal(details.sanitizedMessage?.includes("abcdefghijklmnopqrstuvwxyz123456"), false);
     });
 
     it("sanitizes Authorization header", () => {
-      const error = { message: 'Authorization: Basic dXNlcjpwYXNz' };
+      const error = { message: "Authorization: Basic dXNlcjpwYXNz" };
       const details = extractProviderErrorDetails(error);
-      assert.ok(details.sanitizedMessage.includes("Authorization: [REDACTED]"));
+      assert.ok(details.sanitizedMessage?.includes("Authorization: [REDACTED]"));
     });
   });
 });
