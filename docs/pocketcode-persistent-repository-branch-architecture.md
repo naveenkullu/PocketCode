@@ -200,7 +200,7 @@ No Vercel integration, project association, Deploy for Preview UI/API, deploymen
 
 ### Current
 
-No pull-request routes, branch write operations, PR storage, or merge controls were found.
+Approved-change publication and explicit pull-request creation routes are implemented. PR refresh, merge detection, merged-branch lifecycle, and merge controls remain unimplemented; PocketCode never merges a pull request.
 
 ### Proposed
 
@@ -228,7 +228,7 @@ No PR merge detection or next-cycle setup exists.
 
 ### Current permissions
 
-Installation tokens are currently requested with **Metadata: read** and **Contents: read**. This supports repository listing and snapshot reads only. Repository listing may report user-level push permissions, but that does not make the installation token write-capable.
+Read-only repository operations request **Metadata: read** and **Contents: read**. Branch provisioning and approved publication request **Contents: write** for the saved feature ref. Pull request creation separately requests **Contents: read** and **Pull requests: write**. Repository listing may report user-level push permissions, but that does not grant installation-token permissions.
 
 ### Proposed least privilege
 

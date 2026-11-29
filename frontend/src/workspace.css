@@ -172,6 +172,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .proposal-actions .proposal-approve { border-color: #496d56; color: #a4d6b2; background: #1a2920; }
 .proposal-actions .proposal-approve:hover:not(:disabled) { background: #21362a; }
 .proposal-actions .proposal-reject { color: #d9a9ae; }
+.publish-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid #30313b; border-radius: 9px; background: #15161c; }
+.publish-actions p { margin: 0; color: #9a9ca8; font-size: 11px; }
+.publish-actions a { color: #bfc4ff; font-size: 11px; text-decoration: none; }
+.publish-actions a:hover { text-decoration: underline; }
+.pull-request-actions { justify-content: flex-end; margin: 0 0 14px; }
+.publish-notice { display: flex; align-items: center; gap: 8px; margin: 10px 0; padding: 10px 12px; border: 1px solid #284b3c; border-radius: 8px; color: #a1ddba; background: #142019; font-size: 11px; }
 .composer-wrap { width: min(820px, 100%); align-self: center; padding: 12px clamp(16px, 4vw, 40px) max(13px, env(safe-area-inset-bottom)); }
 .message-composer { padding: 11px 12px 9px; border: 1px solid #3a3b46; border-radius: 11px; background: #17181e; box-shadow: 0 9px 30px #0002; }
 .message-composer:focus-within { border-color: #626582; }

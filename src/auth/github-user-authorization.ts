@@ -188,6 +188,9 @@ export function registerGitHubUserAuthorizationRoutes(
             encrypted_refresh_token = excluded.encrypted_refresh_token,
             access_token_expires_at = excluded.access_token_expires_at,
             refresh_token_expires_at = excluded.refresh_token_expires_at,
+            reconnect_required = 0,
+            refresh_lock_owner = NULL,
+            refresh_lock_expires_at = NULL,
             updated_at = excluded.updated_at
         `).run(
           randomUUID(), id, encryptToken(accessToken, configured.tokenEncryptionKey),

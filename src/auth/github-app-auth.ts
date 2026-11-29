@@ -95,7 +95,7 @@ export async function createGitHubInstallationToken(
   installationId: string,
   config: GitHubAppConfig,
   fetchImpl: typeof fetch = fetch,
-  permissions: { contents: "read" | "write" } = { contents: "read" },
+  permissions: { contents: "read" | "write"; pull_requests?: "read" | "write" } = { contents: "read" },
 ): Promise<string> {
   const jwt = createGitHubAppJwt(config);
   let response: Response;
@@ -108,7 +108,11 @@ export async function createGitHubInstallationToken(
         "Content-Type": "application/json",
         "X-GitHub-Api-Version": API_VERSION,
       },
-      body: JSON.stringify({ permissions: { metadata: "read", contents: permissions.contents } }),
+      body: JSON.stringify({ permissions: {
+        metadata: "read",
+        contents: permissions.contents,
+        ...(permissions.pull_requests ? { pull_requests: permissions.pull_requests } : {}),
+      } }),
       signal: AbortSignal.timeout(10_000),
     });
   } catch {

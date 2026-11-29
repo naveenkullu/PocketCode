@@ -10,6 +10,7 @@ import { registerAgentRoutes } from "../agents/agent-routes.js";
 import { WorkspaceService } from "../workspaces/workspace-service.js";
 import { registerRepositoryBranchRoutes } from "../repositories/repository-branch-routes.js";
 import { RepositoryBranchService } from "../repositories/repository-branch-service.js";
+import { GitHubPublishingService } from "../repositories/github-publishing-service.js";
 
 export interface ServerConfig {
   port: number;
@@ -232,19 +233,20 @@ export function createServer(options: ServerOptions = {}) {
     validateConfiguration: () => requireGitHubAppConfig(config, "app-jwt"),
   });
   const repositoryBranchService = new RepositoryBranchService(database, options.fetchImpl);
-  registerRepositoryBranchRoutes(app, {
-    database,
-    config,
-    validateConfiguration: () => requireGitHubAppConfig(config, "app-jwt"),
-    service: repositoryBranchService,
-  });
   registerAiProviderConfigurationRoutes(app, {
     database,
     config,
     encryptionKey: config.githubApp?.tokenEncryptionKey,
   });
   const workspaceService = new WorkspaceService(database, { rootDirectory: options.workspaceRoot });
-  app.addHook("onClose", async () => { workspaceService.shutdownCleanup(); });
+  const publishingService = new GitHubPublishingService(database,workspaceService,repositoryBranchService,options.fetchImpl);
+  registerRepositoryBranchRoutes(app, {
+    database,
+    config,
+    validateConfiguration: () => requireGitHubAppConfig(config, "app-jwt"),
+    service: repositoryBranchService,
+    publishing: publishingService,
+  });
   registerWorkspaceRoutes(app, {
     database,
     config,
@@ -252,7 +254,7 @@ export function createServer(options: ServerOptions = {}) {
     validateConfiguration: () => requireGitHubAppConfig(config, "app-jwt"),
     service: workspaceService,
     repositoryBranches: repositoryBranchService,
-    ownsService: true,
+    publishing: publishingService,
   });
   registerAgentRoutes(app, { database, config, workspace: workspaceService!, encryptionKey: config.githubApp?.tokenEncryptionKey });
 

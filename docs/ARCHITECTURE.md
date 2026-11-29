@@ -54,7 +54,7 @@ sequenceDiagram
 
 ## Proposal lifecycle
 
-Proposals are tied to a workspace and user. The approval/rejection API is separate from the generation path. An approval applies a change to the workspace; the repository branch service provisions a branch, but no verified commit, push, or pull-request lifecycle is present.
+Proposals are tied to a workspace and user. The approval/rejection API is separate from the generation path. Approval applies a change to the workspace only. A separate idempotent publication API commits approved file deltas to the saved feature ref with an expected-head check, and a separate API creates or reuses one pull request for that branch. No operation writes to the default branch or merges a pull request.
 
 ```mermaid
 stateDiagram-v2

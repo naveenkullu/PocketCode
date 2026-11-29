@@ -4,12 +4,14 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { GitHubAppConfig, ServerConfig } from "../server/index.js";
 import { validateSession } from "../auth/session-service.js";
 import { RepositoryBranchError, RepositoryBranchService } from "./repository-branch-service.js";
+import { GitHubPublishingError, GitHubPublishingService } from "./github-publishing-service.js";
 
 interface Dependencies {
   database: Database.Database;
   config: ServerConfig;
   validateConfiguration: () => GitHubAppConfig;
   service: RepositoryBranchService;
+  publishing: GitHubPublishingService;
 }
 
 function cookie(header: string | undefined): string | undefined {
@@ -77,6 +79,25 @@ export function registerRepositoryBranchRoutes(app: FastifyInstance, dependencie
       const code = error instanceof RepositoryBranchError ? error.code : "repository_branch_unavailable";
       request.log.warn({ code }, "Repository branch provisioning failed");
       return reply.header("Cache-Control", "no-store").status(status).send({ error: code });
+    }
+  });
+
+  app.post("/api/repository-connections/:repositoryId/pull-request", async (request, reply) => {
+    const authenticated=session(request,dependencies.database);
+    if(!authenticated)return reply.header("Cache-Control","no-store").status(401).send({error:"unauthorized"});
+    if(!key||!/^[\da-fA-F]{64}$/.test(key)||!csrfValid(request,authenticated.id,key,dependencies.config))
+      return reply.status(403).send({error:"forbidden"});
+    const repositoryId=(request.params as {repositoryId?:unknown}).repositoryId;
+    if(typeof repositoryId!=="string"||!/^[0-9]{1,20}$/.test(repositoryId))return reply.status(400).send({error:"invalid_repository_id"});
+    try{
+      const config=dependencies.validateConfiguration();
+      const pullRequest=await dependencies.publishing.createOrGetPullRequest(authenticated.userId,repositoryId,config);
+      return reply.header("Cache-Control","no-store").send({pullRequest});
+    }catch(error){
+      const code=error instanceof GitHubPublishingError||error instanceof RepositoryBranchError?error.code:"github_pull_request_unavailable";
+      const status=error instanceof GitHubPublishingError||error instanceof RepositoryBranchError?error.statusCode:503;
+      request.log.warn({code},"Pull request creation failed");
+      return reply.header("Cache-Control","no-store").status(status).send({error:code});
     }
   });
 }

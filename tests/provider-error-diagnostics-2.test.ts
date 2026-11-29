@@ -1,104 +1,94 @@
-import { describe, it, expect, vi } from "vitest";
-import { extractProviderErrorDetails, isNetworkError, providerError, ProviderErrorDiagnostics, AgentError } from "../src/agents/agent-runtime.js";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { extractProviderErrorDetails, isNetworkError } from "../src/agents/agent-runtime.js";
 
 describe("Provider Error Diagnostics - extractProviderErrorDetails (more)", () => {
   it("extracts retry-after from error.retryAfter", () => {
     const error = { retryAfter: "60" };
     const details = extractProviderErrorDetails(error);
-    expect(details.retryAfterSeconds).toBe(60);
+    assert.equal(details.retryAfterSeconds, 60);
   });
 
   it("extracts retry-after from error.response.headers", () => {
     const error = { response: { headers: { "retry-after": "120" } } };
     const details = extractProviderErrorDetails(error);
-    expect(details.retryAfterSeconds).toBe(120);
+    assert.equal(details.retryAfterSeconds, 120);
   });
 
   it("extracts request ID from error.requestId", () => {
     const error = { requestId: "req-abc123" };
     const details = extractProviderErrorDetails(error);
-    expect(details.requestId).toBe("req-abc123");
+    assert.equal(details.requestId, "req-abc123");
   });
 
   it("extracts request ID from error.response.headers", () => {
     const error = { response: { headers: { "x-request-id": "req-xyz789" } } };
     const details = extractProviderErrorDetails(error);
-    expect(details.requestId).toBe("req-xyz789");
+    assert.equal(details.requestId, "req-xyz789");
   });
 
   it("traverses error.cause chain", () => {
     const rootCause = { statusCode: 503 };
     const error = { cause: rootCause };
     const details = extractProviderErrorDetails(error);
-    expect(details.httpStatus).toBe(503);
+    assert.equal(details.httpStatus, 503);
   });
 
   it("handles string error", () => {
     const error = "network error";
     const details = extractProviderErrorDetails(error);
-    expect(details.httpStatus).toBeUndefined();
+    assert.equal(details.httpStatus, undefined);
   });
 
   it("handles null error", () => {
     const error = null;
     const details = extractProviderErrorDetails(error);
-    expect(details.httpStatus).toBeUndefined();
+    assert.equal(details.httpStatus, undefined);
   });
 });
 
 describe("isNetworkError", () => {
   it("detects ECONNREFUSED", () => {
-    const error = { code: "ECONNREFUSED" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "ECONNREFUSED" }), true);
   });
 
   it("detects ENOTFOUND", () => {
-    const error = { code: "ENOTFOUND" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "ENOTFOUND" }), true);
   });
 
   it("detects ETIMEDOUT", () => {
-    const error = { code: "ETIMEDOUT" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "ETIMEDOUT" }), true);
   });
 
   it("detects ESOCKETTIMEDOUT", () => {
-    const error = { code: "ESOCKETTIMEDOUT" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "ESOCKETTIMEDOUT" }), true);
   });
 
   it("detects ENETUNREACH", () => {
-    const error = { code: "ENETUNREACH" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "ENETUNREACH" }), true);
   });
 
   it("detects EAI_AGAIN", () => {
-    const error = { code: "EAI_AGAIN" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "EAI_AGAIN" }), true);
   });
 
   it("detects UND_ERR_CONNECT_TIMEOUT", () => {
-    const error = { code: "UND_ERR_CONNECT_TIMEOUT" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ code: "UND_ERR_CONNECT_TIMEOUT" }), true);
   });
 
   it("detects FetchError with network message", () => {
-    const error = { name: "FetchError", message: "fetch failed: network error" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ name: "FetchError", message: "fetch failed: network error" }), true);
   });
 
   it("detects NetworkError", () => {
-    const error = { name: "NetworkError", message: "connection refused" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ name: "NetworkError", message: "connection refused" }), true);
   });
 
   it("detects TypeError with fetch failed", () => {
-    const error = { name: "TypeError", message: "fetch failed" };
-    expect(isNetworkError(error)).toBe(true);
+    assert.equal(isNetworkError({ name: "TypeError", message: "fetch failed" }), true);
   });
 
   it("returns false for non-network errors", () => {
-    const error = { code: "OTHER_ERROR" };
-    expect(isNetworkError(error)).toBe(false);
+    assert.equal(isNetworkError({ code: "OTHER_ERROR" }), false);
   });
 });

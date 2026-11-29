@@ -30,8 +30,8 @@ function requireUser(request: FastifyRequest, dependencies: GitHubInstallationRo
   return session?.userId ?? null;
 }
 
-function safeRedirect(reply: FastifyReply, location: string) {
-  return reply.header("Cache-Control", "no-store").redirect(location, 303);
+function safeRedirect(reply: FastifyReply, location: string, frontendUrl: string) {
+  return reply.header("Cache-Control", "no-store").redirect(new URL(location, frontendUrl).toString(), 303);
 }
 
 export function registerGitHubInstallationRoutes(
@@ -39,6 +39,7 @@ export function registerGitHubInstallationRoutes(
   dependencies: GitHubInstallationRouteDependencies,
 ): void {
   const fetchImpl = dependencies.fetchImpl ?? fetch;
+  const frontendUrl = dependencies.config.frontendUrl ?? dependencies.config.publicBaseUrl;
 
   app.get("/api/github/install", async (request, reply) => {
     const userId = requireUser(request, dependencies);
@@ -64,20 +65,20 @@ export function registerGitHubInstallationRoutes(
     const userId = requireUser(request, dependencies);
     if (!userId) return reply.status(401).send({ error: "unauthorized" });
     const query = request.query as { installation_id?: unknown; setup_action?: unknown; state?: unknown };
-    if (typeof query.state !== "string") return safeRedirect(reply, "/?installation=failed");
+    if (typeof query.state !== "string") return safeRedirect(reply, "/?installation=failed", frontendUrl);
     const stateHash = createHash("sha256").update(query.state).digest("hex");
     const stateRow = dependencies.database.prepare(`DELETE FROM github_installation_states
       WHERE state_hash = ? AND user_id = ? AND expires_at > ? RETURNING user_id`)
       .get(stateHash, userId, new Date().toISOString()) as { user_id: string } | undefined;
-    if (!stateRow) return safeRedirect(reply, "/?installation=failed");
-    if (query.setup_action === "cancel") return safeRedirect(reply, "/?installation=cancelled");
+    if (!stateRow) return safeRedirect(reply, "/?installation=failed", frontendUrl);
+    if (query.setup_action === "cancel") return safeRedirect(reply, "/?installation=cancelled", frontendUrl);
     if (typeof query.installation_id !== "string" || !/^\d+$/.test(query.installation_id)) {
-      return safeRedirect(reply, "/?installation=failed");
+      return safeRedirect(reply, "/?installation=failed", frontendUrl);
     }
     try {
       const appConfig = dependencies.validateConfiguration();
       const verified = await fetchVerifiedInstallation(query.installation_id, appConfig, fetchImpl);
-      if (verified.appId !== appConfig.appId) return safeRedirect(reply, "/?installation=failed");
+      if (verified.appId !== appConfig.appId) return safeRedirect(reply, "/?installation=failed", frontendUrl);
       const userToken = await getGitHubUserAccessToken({
         database: dependencies.database,
         userId,
@@ -91,7 +92,7 @@ export function registerGitHubInstallationRoutes(
       const organizationIsAuthorized = verified.accountType === "Organization" &&
         (await checkOrganizationRelationship(identity.login, verified.accountLogin, userToken, fetchImpl));
       if (!installationBelongsToUser && !organizationIsAuthorized) {
-        return safeRedirect(reply, "/?installation=failed");
+        return safeRedirect(reply, "/?installation=failed", frontendUrl);
       }
 
       const status = verified.suspended ? "suspended" : "active";
@@ -111,17 +112,17 @@ export function registerGitHubInstallationRoutes(
         verified.accountType, verified.repositorySelection, status, new Date().toISOString());
       const saved = dependencies.database.prepare("SELECT user_id AS userId FROM github_installations WHERE installation_id = ?")
         .get(verified.installationId) as { userId: string } | undefined;
-      if (saved?.userId !== userId) return safeRedirect(reply, "/?installation=failed");
-      return safeRedirect(reply, `/?installation=${status === "suspended" ? "suspended" : "connected"}`);
+      if (saved?.userId !== userId) return safeRedirect(reply, "/?installation=failed", frontendUrl);
+      return safeRedirect(reply, `/?installation=${status === "suspended" ? "suspended" : "connected"}`, frontendUrl);
     } catch (error) {
       if (error instanceof GitHubTokenError && error.code === "github_reconnect_required") {
-        return safeRedirect(reply, "/?installation=reconnect");
+        return safeRedirect(reply, "/?installation=reconnect", frontendUrl);
       }
       if (error instanceof GitHubAppApiError && error.code === "not_found") {
-        return safeRedirect(reply, "/?installation=unavailable");
+        return safeRedirect(reply, "/?installation=unavailable", frontendUrl);
       }
       request.log.warn("GitHub installation verification failed");
-      return safeRedirect(reply, "/?installation=unavailable");
+      return safeRedirect(reply, "/?installation=unavailable", frontendUrl);
     }
   });
 

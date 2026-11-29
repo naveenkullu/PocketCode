@@ -155,7 +155,7 @@ export class WorkspaceService {
   propose(id:string,userId:string,operation:"create_file"|"edit_file"|"delete_file",name:string,content?:string){const w=this.get(id,userId);validateWorkspacePath(name);if(SECRET_NAME.test(name))throw new WorkspaceError("excluded_file",415);const current=path.join(this.directory(id),"current");let original:string|null=null;try{original=this.readFile(id,userId,name).content;}catch(e){if(!(e instanceof WorkspaceError&&e.code==="file_not_found"))throw e;}if(operation==="create_file"&&original!==null)throw new WorkspaceError("file_already_exists",409);if(operation!=="create_file"&&original===null)throw new WorkspaceError("file_not_found",404);if(operation==="delete_file")content=undefined;else if(typeof content!=="string")throw new WorkspaceError("invalid_content");if(content!==undefined)checkText(name,content);const idChange=randomUUID();this.database.prepare(`INSERT INTO workspace_changes(id,workspace_id,user_id,base_version,operation,path,original_content,proposed_content,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`).run(idChange,id,userId,w.version,operation,name,original,content,"pending",nowIso());return this.getChange(idChange,userId);}
   private getChange(id:string,userId:string){const c=this.database.prepare("SELECT * FROM workspace_changes WHERE id=? AND user_id=?").get(id,userId) as any;if(!c)throw new WorkspaceError("change_not_found",404);return c;}
   private diff(c:any){return {path:c.path,operation:c.operation,original:c.original_content,proposed:c.proposed_content};}
-  changes(id:string,userId:string){this.get(id,userId);return (this.database.prepare("SELECT * FROM workspace_changes WHERE workspace_id=? AND user_id=? ORDER BY created_at,id").all(id,userId) as any[]).map(c=>({...this.diff(c),id:c.id,status:c.status,baseVersion:c.base_version,diff:this.unified(c.original_content,c.proposed_content)}));}
+  changes(id:string,userId:string){this.get(id,userId);return (this.database.prepare("SELECT * FROM workspace_changes WHERE workspace_id=? AND user_id=? ORDER BY created_at,id").all(id,userId) as any[]).map(c=>({...this.diff(c),id:c.id,status:c.status,baseVersion:c.base_version,publishedAt:c.published_at,publishedCommitSha:c.published_commit_sha,diff:this.unified(c.original_content,c.proposed_content)}));}
   getChangeReview(id:string,userId:string,changeId:string){this.get(id,userId);const c=this.getChange(changeId,userId);if(c.workspace_id!==id)throw new WorkspaceError("change_not_found",404);return {...this.diff(c),id:c.id,status:c.status,baseVersion:c.base_version,diff:this.unified(c.original_content,c.proposed_content)};}
   private unified(before:string|null,after:string|null){if(before===after)return "";return `--- original\n+++ proposed\n${before===null?"":"-"+before}${before!==null&&!before.endsWith("\n")?"\n":""}${after===null?"":"+"+after}${after!==null&&!after.endsWith("\n")?"\n":""}`;}
   decide(id:string,userId:string,changeId:string,action:"approve"|"reject"){
@@ -193,6 +193,25 @@ export class WorkspaceService {
   }
   originalSnapshot(id:string,userId:string,name:string){this.get(id,userId);const root=path.join(this.directory(id),"original");return readFileSync(safeFile(root,name,true),"utf8");}
   originalFiles(id:string,userId:string){this.get(id,userId);return (this.database.prepare("SELECT path,content,sha256 FROM workspace_files WHERE workspace_id=? ORDER BY path").all(id) as Array<{path:string;content:string;sha256:string}>);}
+  approvedPublication(id:string,userId:string):{proposalIds:string[];deltas:Array<{path:string;originalContent:string|null;content:string|null}>}{
+    this.get(id,userId);
+    const approved=this.database.prepare(`SELECT id,path,original_content AS originalContent,proposed_content AS proposedContent FROM workspace_changes
+      WHERE workspace_id=? AND user_id=? AND status='approved' AND published_at IS NULL ORDER BY decided_at,created_at`)
+      .all(id,userId) as Array<{id:string;path:string;originalContent:string|null;proposedContent:string|null}>;
+    if(!approved.length)throw new WorkspaceError("no_approved_changes",409);
+    const byPath=new Map<string,{originalContent:string|null;content:string|null;ids:string[]}>();
+    for(const item of approved){let entry=byPath.get(item.path);if(!entry){entry={originalContent:item.originalContent,content:item.proposedContent,ids:[]};byPath.set(item.path,entry);}else entry.content=item.proposedContent;entry.ids.push(item.id);}
+    const currentRoot=path.join(this.directory(id),"current");
+    const deltas:Array<{path:string;originalContent:string|null;content:string|null}>=[];
+    for(const [name,entry] of byPath){
+      let content:string|null=null;
+      try{content=readFileSync(safeFile(currentRoot,name,true),"utf8");}
+      catch(error){if(!(error instanceof WorkspaceError&&error.code==="file_not_found"))throw error;}
+      if(content!==entry.content)throw new WorkspaceError("stale_proposal",409);
+      if(entry.content!==entry.originalContent)deltas.push({path:name,originalContent:entry.originalContent,content:entry.content});
+    }
+    return {proposalIds:approved.map(item=>item.id),deltas};
+  }
 }
 
 export async function loadRepositorySnapshot(target:RepoTarget,branchRef:string,fetchImpl:typeof fetch):Promise<{commitSha:string;files:SnapshotFile[]}> {
